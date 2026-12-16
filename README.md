@@ -9,14 +9,20 @@ Python 3.12와 실행 중인 Ollama가 필요합니다. `ollama list`에서 `qwe
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-kr.txt
+.\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='.runtime/whisper')"
 ```
 
-`Start-KR.cmd`를 열고 질문을 입력하세요. 종료 명령은 `/종료`입니다. 대화는 현재 프로세스 메모리에서만 유지됩니다. 원본의 `Start Ultron.cmd`는 클라우드 연동이 포함된 다른 실행 경로입니다.
+**창으로 사용하려면** `Start-KR-HUD.cmd`를 실행하세요. 텍스트를 입력하거나 **말하기**를 누르고 질문한 다음 **녹음 끝내기**를 누릅니다. 녹음은 최대 12초입니다. **답변 읽기**를 끄면 소리 없이 사용할 수 있습니다. Windows 기본 입력 장치와 Microsoft Heami가 필요합니다. 음성 모델은 처음 준비할 때만 다운로드합니다. 실행 중 녹음은 메모리에서 처리합니다. 창을 닫으면 종료됩니다.
+
+**터미널에서 사용하려면** `Start-KR.cmd`를 열고 질문을 입력하세요. 종료 명령은 `/종료`입니다. 대화는 현재 프로세스 메모리에서만 유지됩니다. 원본의 `Start Ultron.cmd`는 클라우드 연동이 포함된 다른 실행 경로입니다.
 
 ```powershell
 .\Start-KR.cmd "지금 GPU 메모리 얼마나 남았어?"
 $env:PYTHONPATH="src"
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_korean_local.py
+$env:KR_AUDIO_TEST="1"
+$env:HF_HUB_OFFLINE="1"
+$env:PYTHONUTF8="1"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_korean*.py"
 ```
 
 ## 원본 프로젝트

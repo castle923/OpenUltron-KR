@@ -1,3 +1,7 @@
 fastapi==0.168.1
 httpx==0.29.0
 uvicorn==0.57.0
+faster-whisper>=1.2.1,<2
+av>=11,<19
+sounddevice>=0.5,<1
+pywin32>=308
