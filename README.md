@@ -1,3 +1,28 @@
+# OpenUltron-KR
+
+Windows에서 기존 Ollama의 `qwen3:8b`로 대화하고 NVIDIA GPU 여유 메모리를 조회하는 한국어 개인 비서입니다. [개발 목표와 검증 결과](GOAL.md) · [구현 계획](PLAN.md)
+
+## 한국어 버전 실행
+
+Python 3.12와 실행 중인 Ollama가 필요합니다. `ollama list`에서 `qwen3:8b`를 확인하세요. 저장소 루트 PowerShell에서 처음 한 번 환경을 준비합니다.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-kr.txt
+```
+
+`Start-KR.cmd`를 열고 질문을 입력하세요. 종료 명령은 `/종료`입니다. 대화는 현재 프로세스 메모리에서만 유지됩니다. 원본의 `Start Ultron.cmd`는 클라우드 연동이 포함된 다른 실행 경로입니다.
+
+```powershell
+.\Start-KR.cmd "지금 GPU 메모리 얼마나 남았어?"
+$env:PYTHONPATH="src"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_korean_local.py
+```
+
+## 원본 프로젝트
+
+[OpenUltron 62a4d63](https://github.com/codeWithNitish01/OpenUltron/tree/62a4d630db44522ae9c5c36497b81179ed4d9773)에서 GitHub Actions 워크플로를 제외하고 가져왔습니다. 아래는 원본 버전의 기능과 설치 설명입니다. 한국어 버전은 위의 실행법을 따르세요.
+
 <div align="center">
 
 <img src="assets/ultron-banner.png" alt="Open Ultron: the glowing red neural orb next to the word ULTRON" width="820">

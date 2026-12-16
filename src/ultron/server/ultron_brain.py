@@ -934,6 +934,13 @@ def reply_events(conv: str, messages: list[dict[str, Any]]):
     work grows (no tools = easy, 1-2 tool rounds = normal, 3+ = hard), and
     {"type": "tool", "name": ..., "phase": "start" | "end"} around each tool.
     """
+    # OpenUltron-KR: keep both reply endpoints out of the cloud and tool loop.
+    if os.getenv("ULTRON_KR_LOCAL") == "1":
+        from ultron.server.korean import answer
+
+        yield answer(messages)
+        return
+
     messages = [
         {**m, "content": _fix_heard(m["content"])}
         if m.get("role") == "user" and isinstance(m.get("content"), str)
