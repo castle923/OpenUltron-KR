@@ -5,3 +5,7 @@ faster-whisper>=1.2.1,<2
 av>=11,<19
 sounddevice>=0.5,<1
 pywin32>=308
+pillow>=11
+psutil>=5.9
+onnxruntime>=1.17
+pypdfium2>=5.15.2,<6

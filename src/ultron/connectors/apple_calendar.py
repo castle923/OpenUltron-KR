@@ -239,12 +239,14 @@ class AppleCalendarConnector(BaseConnector):
             start_ts, end_ts, start_tz, bool(all_day)
         )
 
+        # The Windows CRT rejects the strftime '-' flag.
+        date_str = f"{start_dt:%A, %B} {start_dt.day} {start_dt:%Y}"
         if all_day:
-            date_str = start_dt.strftime("%A, %B %-d %Y (all day)")
+            date_str += " (all day)"
         else:
-            date_str = start_dt.strftime("%A, %B %-d %Y at %-I:%M %p")
+            date_str += " at " + start_dt.strftime("%I:%M %p").lstrip("0")
             if end_dt:
-                date_str += end_dt.strftime(" – %-I:%M %p")
+                date_str += " – " + end_dt.strftime("%I:%M %p").lstrip("0")
             if start_tz and start_tz != "_float":
                 date_str += f" ({start_tz})"
 

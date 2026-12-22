@@ -26,16 +26,15 @@ def test_live_obsidian_full_pipeline() -> None:
     """Smoke test: index real .md files, then search them."""
     assert DOCS_DIR.is_dir(), f"Docs dir not found: {DOCS_DIR}"
 
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = Path(tmp)
-
-        # 1. Set up the full pipeline
-        store = KnowledgeStore(db_path=str(tmp_path / "live.db"))
-        pipeline = IngestionPipeline(store=store, max_tokens=256)
-        engine = SyncEngine(
-            pipeline=pipeline,
-            state_db=str(tmp_path / "state.db"),
-        )
+    # Release both SQLite handles before Windows removes the temporary directory.
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        KnowledgeStore(db_path=str(Path(tmp) / "live.db")) as store,
+        SyncEngine(
+            pipeline=IngestionPipeline(store=store, max_tokens=256),
+            state_db=str(Path(tmp) / "state.db"),
+        ) as engine,
+    ):
         connector = ObsidianConnector(vault_path=str(DOCS_DIR))
 
         # 2. Verify connection

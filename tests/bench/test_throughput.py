@@ -62,6 +62,12 @@ class TestThroughputBenchmark:
         assert result.metrics["total_tokens"] == 50.0
         assert result.metrics["mean_tokens_per_second"] > 0
 
+    def test_frozen_wall_clock(self, monkeypatch):
+        monkeypatch.setattr("time.time", lambda: 1234.0)
+        result = ThroughputBenchmark().run(_make_engine(), "test-model", num_samples=3)
+        assert result.metrics["total_time_seconds"] > 0
+        assert result.metrics["mean_tokens_per_second"] > 0
+
     def test_sample_count(self):
         engine = _make_engine()
         b = ThroughputBenchmark()

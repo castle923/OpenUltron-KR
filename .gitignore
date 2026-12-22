@@ -12,6 +12,10 @@ build/
 # Virtual environments
 .venv/
 /.runtime/
+*.dpapi
+schedule.dpapi.*
+schedule*.bak
+memory.sqlite3*
 venv/
 env/
 

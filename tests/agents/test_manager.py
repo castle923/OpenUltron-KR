@@ -330,6 +330,15 @@ class TestCheckpoints:
         assert latest["tick_id"] == "tick-002"
         assert latest["conversation_state"]["v"] == 2
 
+    def test_checkpoint_same_timestamp(self, manager, monkeypatch):
+        agent = manager.create_agent(name="test", agent_type="simple")
+        monkeypatch.setattr(time, "time", lambda: 1234.0)
+        for i in range(8):
+            manager.save_checkpoint(agent["id"], str(i), {}, {})
+        rows = manager.list_checkpoints(agent["id"])
+        assert [r["tick_id"] for r in rows] == ["7", "6", "5", "4", "3"]
+        assert manager.get_latest_checkpoint(agent["id"])["tick_id"] == "7"
+
     def test_checkpoint_retention_max_5(self, manager):
         agent = manager.create_agent(name="test", agent_type="simple")
         for i in range(8):
