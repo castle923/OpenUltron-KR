@@ -48,15 +48,28 @@ class HudTests(unittest.TestCase):
         self.assertIn("인식하지 못", self.app.status.get())
         self.assertFalse(self.app.history)
 
-    @unittest.skipUnless(os.getenv("KR_AUDIO_TEST") == "1", "Windows Heami + Whisper + NVIDIA")
+    @unittest.skipUnless(
+        os.getenv("KR_AUDIO_TEST") == "1", "Windows Heami + Whisper + NVIDIA"
+    )
     def test_synthetic_speech(self):
+        self.enterContext(patch.object(self.app.profile, "verify", return_value=None))
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "question.wav"
             target = Path(directory) / "answer.wav"
             synth = voice.speak
             synth("울트론, 지금 지피유 메모리가 얼마나 남았어?", source)
-            with patch.object(voice, "listen", side_effect=lambda *_: voice.transcribe(str(source))), \
-                 patch.object(voice, "speak", side_effect=lambda text: synth(text, target)):
+            with (
+                patch.object(
+                    voice,
+                    "listen",
+                    side_effect=lambda *_, **kw: voice.transcribe(str(source)),
+                ),
+                patch.object(
+                    voice,
+                    "speak",
+                    side_effect=lambda text, **kw: synth(text, target, **kw),
+                ),
+            ):
                 self.app.mic.invoke()
                 self.wait()
             print(self.app.history)
