@@ -560,6 +560,10 @@ class UiTests(unittest.TestCase):
         a.line("울트론", "두 번째")
         self.assertEqual(said(), "새 답변 서울입니다.")
         a.audio_enabled = False
+        a.aloud = True  # ...or the question came by voice
+        a.line("울트론", "셋째")
+        self.assertEqual(said(), "새 답변 서울입니다.")
+        a.aloud = False
         self.focus(a.send)
         self.assertEqual(said(), "보내기 버튼")
         a.entry.insert(0, "안녕")
@@ -567,9 +571,9 @@ class UiTests(unittest.TestCase):
         self.assertEqual(said(), "질문 입력란 안녕")
         a.entry.delete(0, "end")
         self.focus(a.log)
-        self.assertEqual(said(), "대화 기록 울트론 두 번째")
+        self.assertEqual(said(), "대화 기록 울트론 셋째")
         a.log.event_generate("<Up>")
-        self.assertEqual(said(), "대화 기록 울트론 서울입니다.")
+        self.assertEqual(said(), "대화 기록 울트론 두 번째")
         self.assertEqual(a.root.title(), title)  # the title bar is another window
         self.assertEqual(win32gui.GetWindowText(a.send.winfo_id()), "보내기 버튼")
         a.open_settings()

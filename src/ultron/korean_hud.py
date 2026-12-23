@@ -294,6 +294,7 @@ class Hud:
         self.reject.pack(side="left")
         self.read = tk.BooleanVar(value=True)
         self.audio_enabled = True
+        self.aloud = False  # this turn was asked by voice, so it is answered by voice
         self.read.trace_add("write", self.sync_audio)
         self.skin(
             tk.Checkbutton(row, text="답변 읽기", variable=self.read),
@@ -458,7 +459,7 @@ class Hud:
         retry = self.answering and role == "울트론" and self.chat.asked
         self.chat.add(role, text, retry or None)
         # Not the greeting (nothing is set up yet), not what is read aloud anyway.
-        if role == "울트론" and not getattr(self, "audio_enabled", True):
+        if role == "울트론" and not (getattr(self, "audio_enabled", True) or self.aloud):
             access.speak(self.root, f"새 답변 {text}")
 
     def sync_audio(self, *_):
@@ -974,6 +975,7 @@ class Hud:
                     )
             if self.cancel.is_set():
                 return
+            self.aloud = bool(out.speak)
             emit(("울트론", result))
             if result.startswith(
                 (
