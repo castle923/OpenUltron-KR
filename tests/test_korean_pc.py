@@ -94,6 +94,32 @@ class ApprovalTests(unittest.TestCase):
             self.pc.handle("승인")
         self.launch.assert_not_called()
 
+    def test_installed_program(self):
+        fake = {"가짜앱": "가짜 앱"}
+        with (
+            patch.dict(pc.APPS, fake),
+            patch.dict(pc.PATHS, {"가짜앱": pc.PATHS["notepad"]}),
+            patch.dict(pc.ALIASES, {"가짜앱": "가짜앱"}),
+        ):
+            self.assertIn("가짜 앱", self.pc.handle("가짜 앱 열어 줘"))
+            self.select.assert_not_called()  # matched by its name, not by the model
+            ticket = self.pc.request
+            self.pc.handle("승인")
+            self.launch.assert_not_called()  # still only with the live ticket
+            self.pc.handle("승인", ticket)
+            self.launch.assert_called_once_with("가짜앱")
+        for name in (
+            "Git Bash",
+            "Windows PowerShell",
+            "Uninstall Foo",
+            "한컴 자동 업데이트 2022",
+            "Python 3.12 (64-bit)",
+        ):
+            self.assertTrue(pc.BLOCKED.search(pc.compact(name)), name)
+        for key in set(pc.APPS) - set(pc.CORE):  # whatever this PC has installed
+            self.assertFalse(pc.BLOCKED.search(key), key)
+            self.assertNotIn(pc.WINDOWS, pc.PATHS[key].parents, key)
+
     def test_missing_program(self):
         with patch.object(pc.Path, "is_file", return_value=False):
             self.assertIn("찾지 못", self.pc.handle("메모장 실행해"))

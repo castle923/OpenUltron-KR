@@ -67,7 +67,7 @@ TOOLS = [
             "description": "허용 프로그램 하나의 실행 승인 요청",
             "parameters": {
                 "type": "object",
-                "properties": {"name": {"type": "string", "enum": list(APPS)}},
+                "properties": {"name": {"type": "string", "enum": list(APPS)}},  # the fixed seven
                 "required": ["name"],
             },
         },
@@ -162,6 +162,72 @@ ALIASES = {
     "settings": r"(?:윈도우|윈도|windows)?설정|settings",
 }
 APP_WORDS = re.compile("|".join(ALIASES.values()))
+CORE = tuple(APPS)  # the model's tool knows only these; installed programs are matched by name alone
+# Never offered, even with approval: they run commands or change the system.
+BLOCKED = re.compile(
+    r"cmd|powershell|pwsh|bash|git|wsl|python|terminal|regedit|msiexec|uninst|unins|제거|"
+    r"setup|install|설치|update|업데이트|repair|복구"
+)
+NICKNAMES = {
+    "word": "워드",
+    "excel": "엑셀",
+    "powerpoint": "파워포인트|피피티|ppt",
+    "outlook": "아웃룩",
+    "onenote": "원노트",
+    "한글2022": "한글|한컴오피스",
+    "acrobatreader": "아크로뱃(?:리더)?",
+    "카카오톡": "카톡|kakaotalk",
+    "discord": "디스코드",
+    "visualstudiocode": "vscode|브이에스코드|비주얼스튜디오코드",
+    "brave": "브레이브",
+    "opera브라우저": "오페라|opera",
+    "vlcmediaplayer": "vlc|브이엘씨",
+    "팟플레이어": "potplayer",
+    "epicgameslauncher": "에픽게임즈|에픽",
+    "라이엇클라이언트": "라이엇|riotclient|riot",
+    "stove": "스토브",
+    "bandizip": "반디집",
+}
+
+
+def installed():
+    """Programs in the Start Menu, as {key: (label, exe)}. Shells, installers and Windows tools are left out."""
+    import os
+
+    try:
+        import pythoncom
+        import win32timezone  # noqa: F401  GetPath returns file times; a frozen build misses it otherwise
+        from win32com.shell import shell
+
+        pythoncom.CoInitialize()
+        link = pythoncom.CoCreateInstance(
+            shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink
+        )
+        file = link.QueryInterface(pythoncom.IID_IPersistFile)
+    except Exception:  # no COM here: nothing beyond the fixed list
+        return {}
+    found = {}
+    for root in ("ProgramData", "APPDATA"):
+        menu = Path(os.environ.get(root, "")) / "Microsoft/Windows/Start Menu/Programs"
+        for shortcut in sorted(menu.rglob("*.lnk"), key=lambda p: len(p.stem)):
+            try:
+                file.Load(str(shortcut))
+                exe = Path(link.GetPath(shell.SLGP_RAWPATH)[0])
+            except Exception:
+                continue
+            key = compact(shortcut.stem)
+            if (
+                key
+                and exe.suffix.lower() == ".exe"
+                and exe.is_file()
+                and WINDOWS not in exe.parents
+                and not BLOCKED.search(key)
+                and not BLOCKED.search(exe.name.lower())
+                and exe not in PATHS.values()
+                and exe not in (path for _, path in found.values())  # shortest name wins
+            ):
+                found.setdefault(key, (shortcut.stem, exe))
+    return found
 LAUNCH = (
     r"(?:을|를)?(?:좀)?(?:실행|시작|열어|켜|띄워|오픈)"
     r"(?:시켜|해)?(?:줘|주세요|줄래|줄수있어|봐|줘요|라|요)?"
@@ -187,6 +253,12 @@ UNSUPPORTED = re.compile(
 
 def compact(text):
     return re.sub(r"\s+", "", text.lower()).strip(" .!?。")
+
+
+for _key, (_label, _exe) in installed().items():
+    if _key not in APPS:
+        APPS[_key], PATHS[_key] = _label, _exe
+        ALIASES[_key] = "|".join(filter(None, (re.escape(_key), NICKNAMES.get(_key))))
 
 
 def explicit_app(q):
@@ -427,17 +499,21 @@ class Session:
             and not re.search(r"cpu|온도|사용률|상태|드라이브|프로그램", q)
         ):
             return status(["vram"])
-        try:
-            call = select_tool(text)
-        except (
-            httpx.HTTPError,
-            ValueError,
-            KeyError,
-            IndexError,
-            TypeError,
-            AttributeError,
-        ):
-            return "로컬 도구 선택에 실패했습니다. Ollama 연결과 모델을 확인해 주세요."
+        if app and app not in CORE:
+            # An installed program: its full name plus a launch word is the whole match.
+            call = ("open_app", app)
+        else:
+            try:
+                call = select_tool(text)
+            except (
+                httpx.HTTPError,
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+            ):
+                return "로컬 도구 선택에 실패했습니다. Ollama 연결과 모델을 확인해 주세요."
         if app:
             if call != ("open_app", app):
                 return "요청과 모델의 앱 선택이 일치하지 않아 실행하지 않았습니다."
