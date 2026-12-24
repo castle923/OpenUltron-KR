@@ -515,6 +515,9 @@ class Agenda:
         if not old and not new and action not in self.settings:
             return "대상을 선택하세요."
         self.pending = Change(action, tuple(old), new, time.monotonic() + 30)
+        if OPTIONS["approve"]:  # the owner's setting: applied without the question
+            self.decide(self.pending, True)
+            return "일정 변경을 적용합니다."
         return "일정 변경 대기 · 30초 안에 화면에서 확인하세요."
 
     def decide(self, ticket, yes):

@@ -436,6 +436,8 @@ class Hud:
 
     def initialize(self):
         self.config_error = cfg.load()
+        if cfg.OPTIONS["memory"]:
+            self.memory = Memory()  # the settings name another folder for it
         if self.config_error:
             self.line("울트론", self.config_error)
         elif not cfg.FILE.exists():

@@ -4,6 +4,7 @@ import tempfile
 import time
 import tkinter as tk
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -161,6 +162,73 @@ class MemoryTests(unittest.TestCase):
         self.m.decide(self.m.pending, True)
         self.assertFalse(km.Memory(self.path).rows)
 
+    def test_kept_months(self):
+        self.store()
+        self.m.propose("저장", "메모", "가" * 30)
+        self.m.decide(self.m.pending, True)
+        self.m.times[0] -= 40 * 86400  # the name was saved 40 days ago
+        self.m._write(self.m.rows, True, self.m.times)
+        self.assertEqual(len(km.Memory(self.path).rows), 2)  # no limit unless set
+        with patch.dict(km.OPTIONS, keep=1):
+            m = km.Memory(self.path)
+            self.assertEqual([r[0] for r in m.rows], ["메모"])
+            self.assertIn("삭제 · 이름 · 가상사용자", m.handle("삭제 기록 보여 줘"))
+            self.assertIsNone(m.pending)  # asking for the record deletes nothing
+            later = time.time() + 40 * 86400
+            with patch.object(time, "time", return_value=later):
+                m.find()
+            self.assertFalse(m.rows)
+            # Only the first 20 letters of what went are kept.
+            self.assertIn("메모 · " + "가" * 20 + "…", m.handle("지워진 기억 알려 줘"))
+            self.assertNotIn("가" * 21, m.handle("삭제 내역 보여 줘"))
+            self.assertEqual(len(km.Memory(self.path).log), 2)
+        for p in self.path.parent.iterdir():
+            self.assertNotIn("가상사용자".encode(), p.read_bytes())
+        for saved, gone in [
+            (datetime(2026, 12, 24, 9), datetime(2027, 1, 24, 9)),
+            (datetime(2027, 1, 31), datetime(2027, 2, 28)),
+        ]:
+            self.assertEqual(km.expiry(saved.timestamp(), 1), gone.timestamp())
+
+    def test_undated_store(self):
+        real = km.json.dumps
+
+        def before(data, **kw):  # the format before save dates were kept
+            return real({k: v for k, v in data.items() if k in ("version", "enabled", "rows")}, **kw)
+
+        with patch.object(km.json, "dumps", before):
+            self.store()
+        self.assertTrue(km.Memory(self.path).undated)
+        with patch.dict(km.OPTIONS, keep=1):
+            m = km.Memory(self.path)  # the month starts now, and is written down
+        self.assertEqual((len(m.rows), m.undated), (1, False))
+        self.assertFalse(km.Memory(self.path).undated)
+
+    def test_folder_and_missing_drive(self):
+        folder = self.path.parent / "other"
+        with patch.dict(km.OPTIONS, memory=str(folder)):
+            self.assertEqual(km.Memory().path, folder / km.DB.name)
+        drive = next(c for c in "ZYXWVQ" if not Path(c + ":\\").exists())
+        with patch.dict(km.OPTIONS, memory=drive + ":\\m"):
+            m = km.Memory()
+            self.assertTrue(m.failed)
+            self.assertEqual(m.propose("저장", "메모", "가"), km.ERROR)
+        # Unplugged while running, then plugged in again: no restart needed.
+        self.store()
+        with patch.object(km.Memory, "here", return_value=False):
+            self.assertEqual(self.m.handle("내 이름이 뭐야?"), km.ERROR)
+            self.assertFalse(self.m.rows)
+        self.assertIn("가상사용자", self.m.handle("내 이름이 뭐야?"))
+        self.assertFalse(self.m.failed)
+
+    def test_no_question(self):
+        with patch.dict(km.OPTIONS, approve=True):
+            self.assertIn("저장 완료", self.m.handle("내 이름은 가상사용자야 기억해"))
+            self.assertIsNone(self.m.pending)
+            self.assertEqual(km.Memory(self.path).rows[0][1], "가상사용자")
+            self.assertIn("삭제 완료", self.m.handle("그 정보는 잊어 줘"))
+            self.assertFalse(km.Memory(self.path).rows)
+
     def test_expiry_and_reuse(self):
         self.store()
         m = self.m
@@ -293,6 +361,39 @@ class MemoryTests(unittest.TestCase):
             self.assertIsNone(session.request)
             self.assertIsNone(self.m.pending)
             launch.assert_not_called()
+
+    def test_hud_no_question(self):
+        self.enterContext(patch.object(km, "DB", self.path))
+        self.enterContext(patch.dict(km.OPTIONS, approve=True))
+        root = tk.Tk()
+        a = Hud(root)
+        self.addCleanup(a.close)
+
+        def say(text):
+            a.start(text)
+            end = time.monotonic() + 6
+            while a.busy and time.monotonic() < end:
+                root.update()
+                time.sleep(0.01)
+            root.update()
+            self.assertFalse(a.busy)
+
+        with patch.object(voice, "speak"), patch.object(pc, "launch") as launch:
+            launch.return_value = "메모장 창이 열린 것을 확인했습니다."
+            say("내 이름은 민수야 기억해")
+            self.assertIsNone(a.dialog)  # saved without the confirmation window
+            self.assertEqual(km.Memory(self.path).rows[0][1], "민수")
+            with patch.object(pc, "select_tool", return_value=("open_app", "notepad")):
+                say("메모장 열어 줘")
+            launch.assert_called_once_with("notepad")
+            self.assertIsNone(a.pc.request)
+            with patch.object(a.menu, "tk_popup"):
+                a.popup(0, 0)
+                a.menu.invoke("기억 관리")
+            d = a.dialog
+            d.request("전체 삭제")
+            self.assertFalse(km.Memory(self.path).rows)
+            self.assertEqual(d.list.size(), 0)
 
     def test_hud(self):
         self.enterContext(patch.object(km, "DB", self.path))

@@ -120,6 +120,22 @@ class ApprovalTests(unittest.TestCase):
             self.assertFalse(pc.BLOCKED.search(key), key)
             self.assertNotIn(pc.WINDOWS, pc.PATHS[key].parents, key)
 
+    def test_no_question(self):
+        fake = {"가짜앱": "가짜 앱"}
+        with (
+            patch.dict(pc.OPTIONS, approve=True),
+            patch.dict(pc.APPS, fake),
+            patch.dict(pc.PATHS, {"가짜앱": pc.PATHS["notepad"]}),
+            patch.dict(pc.ALIASES, {"가짜앱": "가짜앱"}),
+        ):
+            self.pc.handle("가짜 앱 열어 줘")
+            self.launch.assert_called_once_with("가짜앱")
+            self.assertIsNone(self.pc.request)
+            # The allow list and the refusals do not depend on the setting.
+            self.assertIn("지원하지 않는", self.pc.handle("파일을 전부 삭제해 줘"))
+            self.assertIn("명확하게", self.pc.handle("없는프로그램 열어 줘"))
+            self.launch.assert_called_once()
+
     def test_missing_program(self):
         with patch.object(pc.Path, "is_file", return_value=False):
             self.assertIn("찾지 못", self.pc.handle("메모장 실행해"))

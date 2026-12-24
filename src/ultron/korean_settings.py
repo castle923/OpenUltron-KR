@@ -194,11 +194,13 @@ class Settings:
                         state="readonly",
                         width=27,
                     )
-                else:
+                elif key in cfg.LIMITS:
                     lo, hi = cfg.LIMITS[key]
                     control = ttk.Spinbox(
                         row, textvariable=var, from_=lo, to=hi, width=12
                     )
+                else:
+                    control = ttk.Entry(row, textvariable=var, width=30)
             control.pack(side="left")
             self.fields[key] = var
 
@@ -266,6 +268,17 @@ class Settings:
         ).pack(pady=5)
         privacy = page("개인정보")
         field(privacy, "logging", "진단 이벤트 기록")
+        field(privacy, "approve", "승인 없이 바로 실행")
+        field(privacy, "memory", "장기 기억 폴더(비우면 기본)")
+        field(privacy, "keep", "기억 보관(개월 · 0은 계속)")
+        ttk.Label(
+            privacy,
+            text="‘승인 없이 바로 실행’을 켜면 프로그램 열기, 일정·기억 저장과 삭제, 문서 열기를"
+            " 묻지 않고 실행합니다.\n기억 폴더는 다시 시작한 뒤 적용되고 기존 기억은 옮기지 않습니다."
+            " 폴더의 드라이브가 연결되지 않으면 기억을 쓰지 않습니다.\n보관 기간이 지난 기억은"
+            " 삭제하고 날짜·분류·앞 20자만 남깁니다(“삭제 기록 보여 줘”).",
+            wraplength=520,
+        ).pack(anchor="w", pady=4)
         ttk.Label(
             privacy,
             text="진단 기록은 발생 시각과 종류만 최근 7일, 최대 200건까지 갱신합니다."

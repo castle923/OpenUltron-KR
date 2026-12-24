@@ -27,6 +27,9 @@ DEFAULTS = dict(
     follow=0,
     logging=False,
     window="660x590",
+    approve=False,  # True: run what would wait for approval at once, deletions included
+    memory="",  # folder for long-term memory; "" is the app's own data folder
+    keep=0,  # months a memory is kept; 0 keeps it until it is deleted by hand
     orb="",
 )
 OPTIONS = DEFAULTS.copy()
@@ -41,6 +44,7 @@ LIMITS = {
     "lead": (0, 1440),
     "snooze": (1, 120),
     "follow": (0, 30),
+    "keep": (0, 120),
 }
 
 
@@ -59,6 +63,7 @@ def validate(raw):
             r"\d{3,4}x\d{3,4}(?:[+-]-?\d{1,5}[+-]-?\d{1,5})?", values["window"]
         )
         or not re.fullmatch(r"(?:[+-]-?\d{1,5}[+-]-?\d{1,5})?", values["orb"])
+        or not re.fullmatch(r'(?:[A-Za-z]:\\[^<>:"|?*/]{0,200})?', values["memory"])
     ):
         raise ValueError
     return values

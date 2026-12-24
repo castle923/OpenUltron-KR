@@ -260,6 +260,8 @@ class ScheduleDialog:
         msg = self.ag.propose(action, old, new)
         if self.ag.pending:
             self.ask()
+        elif OPTIONS["approve"]:  # already handed over; the list follows the result
+            self.refresh(msg)
         else:
             self.info.configure(text=msg)
 

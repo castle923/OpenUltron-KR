@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+from ultron.server import korean_config as cfg
 from ultron.server import korean_voice
 from ultron.server.korean_docs import blocked
 from ultron.server.korean_memory import SECRET, compact
@@ -282,6 +283,8 @@ class DocumentDialog:
                     self.info.configure(text=msg)
                 return
         t = self.ticket = Request(action, time.monotonic() + 30)
+        if cfg.OPTIONS["approve"]:  # the owner's setting: no question
+            return self.decide(t, key, content, True)
         self.info.configure(
             text=f"{action} · {key}\n{content[:100]}\n30초 안에 선택하세요."
         )

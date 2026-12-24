@@ -110,6 +110,9 @@ class MemoryDialog:
         msg = self.mem.propose(action, *args, index=i)
         if self.mem.pending:
             self.confirm()
+        elif msg.endswith("완료"):  # approvals are off: it is already saved
+            self.app.history.clear()
+            self.refresh(msg)
         else:
             self.info.configure(text=msg)
 

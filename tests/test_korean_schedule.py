@@ -146,6 +146,13 @@ class ScheduleTests(unittest.TestCase):
         self.accept()
         self.assertFalse(a.rows)
 
+    def test_no_question(self):
+        with patch.dict(s.OPTIONS, approve=True):
+            self.assertIn("적용", self.a.propose("등록", new=s.make("A", self.now + 300)))
+            self.assertIsNone(self.a.pending)
+            self.a.apply(self.a.jobs.get_nowait())
+            self.assertTrue(self.a.rows)
+
     def test_timer_controls(self):
         a = self.a
         a.handle("라면 타이머 30초 맞춰 줘", self.now)

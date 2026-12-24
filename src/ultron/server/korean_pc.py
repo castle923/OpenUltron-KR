@@ -17,6 +17,7 @@ import win32gui
 import win32process
 
 from ultron.server.korean import MODEL
+from ultron.server.korean_config import OPTIONS
 
 URL = "http://127.0.0.1:11434/api/chat"
 APPS = {
@@ -522,7 +523,10 @@ class Session:
             with self.lock:
                 if self.closed:
                     return "세션이 종료되었습니다."
-                self.request = Request(app, time.monotonic() + 30)
+                if not OPTIONS["approve"]:
+                    self.request = Request(app, time.monotonic() + 30)
+            if OPTIONS["approve"]:  # the owner's setting: no question, same allow list
+                return launch(app)
             return (
                 f"{APPS[app]} 창을 열까요? 기존 창이 있으면 그 창을 사용합니다. "
                 "30초 안에 선택해 주세요."

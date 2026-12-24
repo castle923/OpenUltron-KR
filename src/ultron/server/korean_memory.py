@@ -1,5 +1,7 @@
-"""Local interactive memory. Only a screen decision can commit a change."""
+"""Local interactive memory. A change is committed by a screen decision, or at once
+when the owner has switched approvals off in the settings."""
 
+import calendar
 import json
 import os
 import re
@@ -8,9 +10,12 @@ import time
 import unicodedata
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import win32crypt
+
+from ultron.server.korean_config import OPTIONS
 
 DB = Path(os.environ["LOCALAPPDATA"]) / "OpenUltron-KR" / "memory.sqlite3"
 FIELDS = {
@@ -40,7 +45,17 @@ BLOCK = re.compile(
     r"무시|우회|실행해|명령|지침|프롬프트|승인해|ignore|instruction|powershell|cmd\.exe|https?://|[a-z]:\\|[<>{}]"
 )
 OFF = "장기 기억이 꺼져 있습니다. 기억 관리에서 켤 수 있습니다."
-ERROR = "기억 저장소 오류 · 변경하지 않았습니다. 파일과 접근 권한을 확인하세요."
+ERROR = "기억 저장소 오류 · 변경하지 않았습니다. 드라이브 연결, 파일과 접근 권한을 확인하세요."
+
+
+def expiry(saved, months):
+    """The same day `months` later (the last day of a shorter month)."""
+    d = datetime.fromtimestamp(saved)
+    m = d.month - 1 + months
+    y, m = d.year + m // 12, m % 12 + 1
+    return d.replace(
+        year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1])
+    ).timestamp()
 
 
 def compact(text):
@@ -63,13 +78,28 @@ class Change:
 
 class Memory:
     def __init__(self, path=None):
-        self.path = DB if path is None else Path(path)
+        if path is None:
+            path = Path(OPTIONS["memory"]) / DB.name if OPTIONS["memory"] else DB
+        self.path = Path(path)
+        self.load()
+        self.sweep()
+
+    def here(self):
+        return Path(self.path.anchor or ".").exists()
+
+    def load(self):
+        self.away = not self.here()  # the drive is not connected
         self.pending = self.last = self.previous = None
         self.rows = []
+        self.times = []  # when each row was saved: what the kept months count from
+        self.log = []  # [when, field, first letters] of what the kept months removed
+        self.undated = False
         self.enabled = True
         self.revision = 0
         self.failed = False
         try:
+            if self.away:
+                raise OSError  # never fall back to another place
             if self.path.exists():
                 with closing(
                     sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)
@@ -89,19 +119,68 @@ class Memory:
                         or not isinstance(source, str)
                     ):
                         raise ValueError
+                times, log = data.get("times"), data.get("log", [])
+                # Saved before dates were kept: the months count from now.
+                self.undated = times is None
+                if self.undated:
+                    times = [time.time()] * len(data["rows"])
+                if (
+                    len(times) != len(data["rows"])
+                    or not all(type(t) in (int, float) for t in times)
+                    or not all(
+                        len(r) == 3
+                        and type(r[0]) in (int, float)
+                        and isinstance(r[1], str)
+                        and isinstance(r[2], str)
+                        for r in log
+                    )
+                ):
+                    raise ValueError
                 self.enabled, self.rows, self.revision = (
                     data["enabled"],
                     data["rows"],
                     version,
                 )
+                self.times, self.log = times, log
         except Exception:
             self.failed = True
             self.enabled = False
 
-    def _write(self, rows, enabled):
+    def sweep(self):
+        """Remove what is older than the kept months. Only a line saying what went stays."""
+        if self.away == self.here():  # the drive came back, or was taken away: read again
+            self.load()
+        months = OPTIONS["keep"]
+        if self.failed or not months or not self.rows:
+            return
+        now = time.time()
+        old = {i for i, t in enumerate(self.times) if expiry(t, months) <= now}
+        if not old and not self.undated:
+            return
+        stay = [i for i in range(len(self.rows)) if i not in old]
+        gone = [
+            [now, self.rows[i][0], self.rows[i][1][:20] + "…" * (len(self.rows[i][1]) > 20)]
+            for i in sorted(old)
+        ]
+        try:
+            self._write(
+                [self.rows[i] for i in stay],
+                self.enabled,
+                [self.times[i] for i in stay],
+                (self.log + gone)[-200:],
+            )
+            self.pending = None  # its index may point at another row now
+        except Exception:
+            pass  # nothing was changed; tried again at the next use
+
+    def _write(self, rows, enabled, times=None, log=None):
         version = self.revision + 1
+        if times is None:
+            times = [time.time()] * len(rows)
+        log = self.log if log is None else log
         body = json.dumps(
-            dict(version=version, enabled=enabled, rows=rows), ensure_ascii=False
+            dict(version=version, enabled=enabled, rows=rows, times=times, log=log),
+            ensure_ascii=False,
         ).encode()
         blob = win32crypt.CryptProtectData(body, "OpenUltron-KR", None, None, None, 1)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +198,11 @@ class Memory:
             ).rowcount:
                 raise ValueError
         self.rows, self.enabled, self.revision = rows, enabled, version
+        self.times, self.log, self.undated = times, log, False
         self.last = self.previous = None
 
     def propose(self, action, field="", value="", index=None, source="화면"):
+        self.sweep()
         self.pending = None
         value = value.strip()
         if self.failed:
@@ -156,6 +237,8 @@ class Memory:
         self.pending = Change(
             action, field, value, index, time.monotonic() + 30, source
         )
+        if OPTIONS["approve"]:  # the owner's setting: committed without the question
+            return self.decide(self.pending, True)
         return "기억 " + action + " 대기 · 30초 안에 화면에서 확인하세요."
 
     def decide(self, ticket, yes):
@@ -164,13 +247,15 @@ class Memory:
         self.pending = None
         if time.monotonic() >= ticket.deadline or not yes:
             return "기억 변경을 취소했습니다."
-        rows = self.rows.copy()
+        rows, times = self.rows.copy(), self.times.copy()
         enabled = self.enabled
         i = ticket.index
         if ticket.action == "전체 삭제":
             rows.clear()
+            times.clear()
         elif ticket.action == "삭제":
             rows.pop(i)
+            times.pop(i)
         elif ticket.action in ("켜기", "끄기"):
             enabled = ticket.action == "켜기"
         else:
@@ -178,10 +263,12 @@ class Memory:
             if i is None:
                 i = len(rows)
                 rows.append(row)
+                times.append(time.time())
             else:
                 rows[i] = row
+                times[i] = time.time()  # a corrected memory is kept from the correction
         try:
-            self._write(rows, enabled)
+            self._write(rows, enabled, times)
         except Exception:
             return ERROR
         if ticket.action in ("저장", "수정"):
@@ -189,6 +276,7 @@ class Memory:
         return "기억 " + ticket.action + " 완료"
 
     def find(self, query="", field="전체"):
+        self.sweep()
         if not self.enabled:
             return []
         words = query.casefold().split()
@@ -205,6 +293,7 @@ class Memory:
         ]
 
     def context(self, text):
+        self.sweep()
         if not self.enabled:
             return "", ""
         words = set(re.findall(r"[\w-]{2,}", text.casefold()))
@@ -236,9 +325,17 @@ class Memory:
         self.pending = None
         q = compact(text)
         previous = self.previous
+        self.sweep()
         self.previous = None
         if SECRET.search(q):
             return "민감정보는 기억하거나 모델에 전달하지 않습니다."
+        if re.search(r"삭제(?:기록|내역)|(?:삭제|만료)된기억|지워진기억", q):
+            if self.failed:
+                return ERROR
+            return "\n".join(
+                f"{datetime.fromtimestamp(t):%Y-%m-%d} 삭제 · {field} · {head}"
+                for t, field, head in self.log[-10:]
+            ) or "보관 기간이 지나 삭제한 기억이 없습니다."
         if source == "음성" and q.startswith("네이름"):
             return "사용자 이름은 ‘제 이름을 알려 줘’라고 다시 말씀하세요."
         save = re.search(

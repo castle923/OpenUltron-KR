@@ -47,6 +47,10 @@ def check(folder, write):
         wait(lambda: not app.checker.is_alive())
         assert app.tray and app.orb.visible and app.orb.frames
         write("HUD / tray / orb OK")
+        from ultron.server import korean_pc as pc
+
+        # A count, not an assert: a clean PC has none. 0 on a PC with programs means the scan broke.
+        write(f"installed programs offered: {len(pc.APPS) - len(pc.CORE)}")
         app.open_settings()
         w = app.dialog
         w.fields["read"].set(False)
