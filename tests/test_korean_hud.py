@@ -6,7 +6,18 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from ultron import korean_hud
 from ultron.korean_hud import Hud, voice
+
+
+class CompanionTests(unittest.TestCase):
+    def test_optional(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(korean_hud.sys, "executable", str(Path(folder) / "a.exe")):
+                self.assertIsNone(korean_hud.companion(None))  # no dashboard beside it
+                Path(folder, "Ultron-Dashboard.exe").write_bytes(b"")
+                self.assertIsNone(korean_hud.companion(None))  # one that cannot start
+        korean_hud.dismiss(None)
 
 
 class HudTests(unittest.TestCase):
@@ -23,6 +34,26 @@ class HudTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertFalse(self.app.busy)
         self.assertEqual(self.app.mic["state"], "normal")
+
+    @patch("ultron.korean_hud.reply", return_value=("안녕하세요", False))
+    @patch.object(voice, "speak")
+    def test_dashboard(self, speak, reply):
+        self.app.read.set(False)
+        seen = []
+        self.app.mirror = lambda role, text: seen.append((role, text))
+        def until(done):
+            deadline = time.monotonic() + 30
+            while not done() and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(0.01)
+
+        self.app.remote.put("안녕")  # typed on the dashboard
+        until(lambda: len(seen) == 2)
+        self.assertEqual(seen, [("나", "안녕"), ("울트론", "안녕하세요")])
+        self.wait()
+        self.app.remote.put("/close")  # the dashboard was closed
+        until(lambda: self.app.closed)
+        self.assertTrue(self.app.closed)
 
     @patch("ultron.korean_hud.reply", return_value=("안녕하세요", False))
     @patch.object(voice, "speak")

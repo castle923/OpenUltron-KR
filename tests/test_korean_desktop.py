@@ -14,6 +14,7 @@ from unittest.mock import patch
 import win32con as wc
 import win32gui as gui
 
+from ultron import korean_desktop as desktop
 from ultron.korean_hud import Hud, Tray, voice
 
 
@@ -121,6 +122,10 @@ class DesktopTests(unittest.TestCase):
             "error",
             "paused",
         ):
+            # one design: the idle shape in every state, only the colour differs
+            shape, idle = (desktop.frames(x, 48, 2)[1] for x in (state, "idle"))
+            self.assertEqual(shape.getchannel("A").tobytes(), idle.getchannel("A").tobytes())
+            self.assertEqual(shape.tobytes() == idle.tobytes(), state == "idle")
             a.display(state, state)
             self.assertEqual(a.orb.label["text"], state)
             self.assertTrue(a.orb.frames[state])

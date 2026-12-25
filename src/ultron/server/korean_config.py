@@ -12,7 +12,7 @@ DEFAULTS = dict(
     font=11,
     theme="남색",
     motion=True,
-    size=104,
+    size=160,
     top=True,
     hide=False,
     read=True,
@@ -35,7 +35,7 @@ DEFAULTS = dict(
 OPTIONS = DEFAULTS.copy()
 LIMITS = {
     "font": (9, 20),
-    "size": (72, 128),
+    "size": (72, 240),
     "mic": (-1, 4096),
     "rate": (-10, 10),
     "volume": (0, 100),

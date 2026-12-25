@@ -4,9 +4,13 @@ import ctypes
 import os
 import queue
 import re
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
+from multiprocessing.connection import Listener
+from pathlib import Path
 from tkinter import font as tkfont
 
 import win32api
@@ -170,6 +174,8 @@ class Hud:
         self.health = "점검 중"
         self.checker = None
         self.events = queue.Queue()
+        self.remote = queue.Queue()  # what the dashboard sends
+        self.mirror = None  # shows every chat line on the dashboard too
         self.stop = threading.Event()
         self.history = []
         self.context = context.Context()
@@ -460,6 +466,8 @@ class Hud:
         # Only an answer to what the user just asked can be retried.
         retry = self.answering and role == "울트론" and self.chat.asked
         self.chat.add(role, text, retry or None)
+        if self.mirror:
+            self.mirror(role, text)
         # Not the greeting (nothing is set up yet), not what is read aloud anyway.
         if role == "울트론" and not (getattr(self, "audio_enabled", True) or self.aloud):
             access.speak(self.root, f"새 답변 {text}")
@@ -1202,8 +1210,34 @@ class Hud:
             if self.mode == "wake" and self.orb.state == "idle" and not self.pc.request:
                 self.interrupt()
             self.notifications.play()
+        while not self.remote.empty() and not self.closed:
+            self.hear(self.remote.get())
+        if self.closed:
+            return
         self.board.refresh(self.context.plan)
         self.timer = self.root.after(60, self.poll)
+
+    def hear(self, text):
+        """From the dashboard: one of its buttons, or words typed there (handled as typed here)."""
+        button = {
+            "/mic": self.toggle,
+            "/settings": self.open_settings,
+            "/window": self.show,
+            "/hide": self.root.withdraw,
+            "/close": self.close,
+        }.get(text)
+        if button:
+            button()
+        elif self.dialog:
+            self.line("울트론", "열려 있는 관리 창을 먼저 닫아 주세요.")
+            self.show()
+        elif self.busy and self.mode != "wake":
+            self.line("울트론", "답변 중입니다. 끝난 뒤 다시 입력해 주세요.")
+        elif self.busy:
+            self.pending = (text,)
+            self.interrupt()
+        else:
+            self.start(text)
 
     def close(self):
         if self.closed:
@@ -1242,10 +1276,64 @@ class Hud:
         self.root.destroy()
 
 
+BOARD = "ULTRON // LOCAL PERSONAL ASSISTANT"  # the dashboard's window title
+
+
+def companion(app):
+    """Start the dashboard when it sits beside this program, as this program's screen.
+
+    The two talk over a private local pipe: what is typed there is typed here, every
+    chat line here is shown there, and closing that window ends the program.
+    """
+    exe = Path(sys.executable).with_name("Ultron-Dashboard.exe")
+    if not exe.is_file():
+        return None
+    key = os.urandom(16)
+    listener = Listener(rf"\\.\pipe\OpenUltron-KR-{os.getpid()}", authkey=key)
+    env = {**os.environ, "ULTRON_LINK": listener.address, "ULTRON_KEY": key.hex()}
+    try:
+        board = subprocess.Popen([str(exe)], env=env)
+    except OSError:
+        listener.close()
+        return None
+
+    def serve():
+        try:
+            conn = listener.accept()
+        except Exception:  # never came, or not ours: this window stays the screen
+            return
+
+        def mirror(role, text):
+            try:
+                conn.send((role, text))
+            except OSError:
+                pass
+
+        app.mirror = mirror
+        app.remote.put("/hide")
+        try:
+            while True:
+                app.remote.put(str(conn.recv()))
+        except (EOFError, OSError):
+            app.mirror = None
+            app.remote.put("/close")
+
+    threading.Thread(target=serve, daemon=True).start()
+    return board
+
+
+def dismiss(board):
+    # Asked to close, not killed: it is a one-file program that tidies up after itself.
+    window = board and win32gui.FindWindow(None, BOARD)
+    if window:
+        win32gui.PostMessage(window, 0x10, 0, 0)  # WM_CLOSE
+
+
 def main():
     mutex = win32event.CreateMutex(None, False, r"Local\OpenUltron-KR-HUD")
     if win32api.GetLastError() == 183:
         return
+    board = None
     try:
         try:  # sharp text when Windows scales the display; Tk then sizes fonts itself
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -1254,8 +1342,10 @@ def main():
         window = tk.Tk()
         app = Hud(window)
         app.initialize()
+        board = companion(app)
         window.mainloop()
     finally:
+        dismiss(board)
         mutex.Close()
 
 

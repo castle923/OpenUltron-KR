@@ -138,8 +138,7 @@ def apply(a):
     o.cancel()
     o.frames.clear()
     o.index = 0
-    o.canvas.configure(height=o.size + 6)
-    o.canvas.coords(o.image, round(72 * o.k), o.size // 2 + 3)
+    o.canvas.configure(width=o.size, height=o.size)
     if o.visible and o.state:
         o.animate()
 

@@ -250,7 +250,7 @@ class UiTests(unittest.TestCase):
             self.wait(lambda: a.orb.index >= 1)
             frames = a.orb.frames[state]
             self.assertEqual(len(frames) > 1, state != "paused")
-            image = ImageTk.getimage(frames[0])
+            image = frames[0]
             seen[state] = ImageStat.Stat(image.convert("RGB"), image.getchannel("A")).mean
             self.assertEqual(a.orb.label["text"], state)  # the state in words
         for (s1, c1), (s2, c2) in itertools.combinations(seen.items(), 2):
@@ -670,15 +670,13 @@ class UiTests(unittest.TestCase):
         a.read.set(False)
         a.root.update()
         self.assertAlmostEqual(a.scale, k, places=1)
-        self.assertAlmostEqual(a.orb.size, 104 * k, delta=1)
-        self.assertGreaterEqual(a.orb.win.winfo_width(), 144 * k - 1)
+        self.assertAlmostEqual(a.orb.size, 160 * k, delta=1)
+        self.assertGreaterEqual(a.orb.win.winfo_width(), 160 * k - 1)
         self.assertGreaterEqual(a.root.winfo_width(), 650 * k)
         self.assertEqual(clipped(a.root), [])
         a.display("thinking", "답변 준비 중")
         self.wait(lambda: "thinking" in a.orb.frames)
-        self.assertEqual(
-            ImageTk.getimage(a.orb.frames["thinking"][0]).size, (a.orb.size,) * 2
-        )
+        self.assertEqual(a.orb.frames["thinking"][0].size, (a.orb.size,) * 2)
         a.open_schedule()
         self.wait(lambda: a.dialog)
         self.assertAlmostEqual(

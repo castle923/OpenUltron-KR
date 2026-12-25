@@ -17,7 +17,7 @@ def build(out):
     sys.path.insert(0, str(root / "src"))
     from ultron.server import korean_speaker as speaker
     from ultron.server import korean_voice as voice
-    from ultron.ultron_desktop import orb_frames
+    from ultron.korean_desktop import frames
 
     name = "OpenUltron-KR"
     dest = out / name
@@ -31,7 +31,7 @@ def build(out):
     work = root / ".runtime" / "kr-freeze"
     work.mkdir(parents=True, exist_ok=True)
     icon = work / "kr.ico"
-    orb_frames("idle", 128)[0].save(icon)
+    frames("idle", 128, 1)[0].save(icon)
     args = [
         "--name",
         name,
